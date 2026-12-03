@@ -5,14 +5,28 @@ from rest_framework import serializers
 from user.models import User
 
 
-class UserSerializer(serializers.ModelSerializer):
+class UniqueEmailMixin:
+    """Проверяет, что email ещё не занят (без учёта регистра)."""
+
+    def validate_email(self, value):
+        queryset = User.objects.filter(email__iexact=value)
+        if self.instance is not None:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError(
+                "Пользователь с таким email уже существует."
+            )
+        return value
+
+
+class UserSerializer(UniqueEmailMixin, serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ("id", "email", "is_active", "is_staff")
-        read_only_fields = ("id", "is_active", "is_staff")
+        fields = ("id", "email", "is_active")
+        read_only_fields = ("id", "is_active")
 
 
-class UserRegisterSerializer(serializers.ModelSerializer):
+class UserRegisterSerializer(UniqueEmailMixin, serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, validators=[validate_password])
 
     class Meta:
@@ -27,3 +41,12 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"email": "Пользователь с таким email уже существует."}
             ) from error
+
+
+class TelegramConnectSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ("tg_chat_id",)
+        extra_kwargs = {
+            "tg_chat_id": {"required": True, "allow_null": True},
+        }
