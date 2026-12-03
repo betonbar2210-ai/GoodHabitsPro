@@ -209,3 +209,4 @@ database.ini
 .env
 /celerybeat-schedule-shm
 /celerybeat-schedule-wal
+/schema.json
