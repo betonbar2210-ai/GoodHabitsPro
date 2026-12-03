@@ -1,3 +1,1 @@
-from django.db import models
-
-# Create your models here.
+# Telegram bot app does not define database models.
