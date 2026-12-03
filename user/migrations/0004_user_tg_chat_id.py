@@ -6,13 +6,15 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('user', '0003_user_is_staff'),
+        ("user", "0003_user_is_staff"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='tg_chat_id',
-            field=models.BigIntegerField(blank=True, null=True, unique=True, verbose_name='Telegram chat id'),
+            model_name="user",
+            name="tg_chat_id",
+            field=models.BigIntegerField(
+                blank=True, null=True, unique=True, verbose_name="Telegram chat id"
+            ),
         ),
     ]

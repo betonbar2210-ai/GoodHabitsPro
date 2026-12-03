@@ -10,7 +10,9 @@ User = get_user_model()
 
 class GoodHabitValidationTests(APITestCase):
     def setUp(self):
-        self.user = User.objects.create_user(email="user@example.com", password="pass12345")
+        self.user = User.objects.create_user(
+            email="user@example.com", password="pass12345"
+        )
 
     def _habit(self, **kwargs):
         data = {
@@ -107,7 +109,9 @@ class GoodHabitValidationTests(APITestCase):
 
 class HabitAPITests(APITestCase):
     def setUp(self):
-        self.user = User.objects.create_user(email="user@example.com", password="pass12345")
+        self.user = User.objects.create_user(
+            email="user@example.com", password="pass12345"
+        )
         self.other_user = User.objects.create_user(
             email="other@example.com", password="pass12345"
         )
@@ -131,7 +135,9 @@ class HabitAPITests(APITestCase):
 
     def test_create_habit_sets_owner(self):
         self.client.force_authenticate(self.user)
-        response = self.client.post(self.habits_url, self._habit_payload(), format="json")
+        response = self.client.post(
+            self.habits_url, self._habit_payload(), format="json"
+        )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         habit = GoodHabit.objects.get(id=response.data["id"])
@@ -230,16 +236,24 @@ class HabitAPITests(APITestCase):
         )
 
         response = self.client.get(self.public_habits_url)
-        create_response = self.client.post(self.public_habits_url, self._habit_payload(), format="json")
+        create_response = self.client.post(
+            self.public_habits_url, self._habit_payload(), format="json"
+        )
         update_response = self.client.patch(
-            f"{self.public_habits_url}{public_habit.id}/", {"action": "Ходьба"}, format="json"
+            f"{self.public_habits_url}{public_habit.id}/",
+            {"action": "Ходьба"},
+            format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["id"], public_habit.id)
-        self.assertEqual(create_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
-        self.assertEqual(update_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(
+            create_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED
+        )
+        self.assertEqual(
+            update_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED
+        )
 
     def test_habits_list_is_paginated_by_5(self):
         for i in range(6):

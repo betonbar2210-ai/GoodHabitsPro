@@ -41,15 +41,21 @@ class UserAuthTests(APITestCase):
         self.assertIn("refresh", response.data)
 
     def test_telegram_connect_requires_authentication(self):
-        response = self.client.patch(self.telegram_url, {"tg_chat_id": 123456}, format="json")
+        response = self.client.patch(
+            self.telegram_url, {"tg_chat_id": 123456}, format="json"
+        )
 
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_authenticated_user_can_connect_telegram(self):
-        user = User.objects.create_user(email="tg@example.com", password="StrongPass123")
+        user = User.objects.create_user(
+            email="tg@example.com", password="StrongPass123"
+        )
         self.client.force_authenticate(user)
 
-        response = self.client.patch(self.telegram_url, {"tg_chat_id": 123456789}, format="json")
+        response = self.client.patch(
+            self.telegram_url, {"tg_chat_id": 123456789}, format="json"
+        )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         user.refresh_from_db()
@@ -61,7 +67,9 @@ class UserAuthTests(APITestCase):
         )
         self.client.force_authenticate(user)
 
-        response = self.client.patch(self.telegram_url, {"tg_chat_id": None}, format="json")
+        response = self.client.patch(
+            self.telegram_url, {"tg_chat_id": None}, format="json"
+        )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         user.refresh_from_db()

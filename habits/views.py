@@ -9,7 +9,9 @@ from .serializers import HabitSerializer
 
 
 @extend_schema_view(
-    list=extend_schema(summary="Список привычек текущего пользователя", tags=["Habits"]),
+    list=extend_schema(
+        summary="Список привычек текущего пользователя", tags=["Habits"]
+    ),
     retrieve=extend_schema(summary="Получить привычку", tags=["Habits"]),
     create=extend_schema(summary="Создать привычку", tags=["Habits"]),
     update=extend_schema(summary="Полностью обновить привычку", tags=["Habits"]),
@@ -24,7 +26,10 @@ class HabitViewSet(viewsets.ModelViewSet):
     permission_classes = [permissions.IsAuthenticated, IsOwner]
 
     def get_queryset(self):
-        if getattr(self, "swagger_fake_view", False) or not self.request.user.is_authenticated:
+        if (
+            getattr(self, "swagger_fake_view", False)
+            or not self.request.user.is_authenticated
+        ):
             return GoodHabit.objects.none()
         return GoodHabit.objects.filter(owner=self.request.user).order_by("-created_at")
 

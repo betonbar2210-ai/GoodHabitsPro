@@ -26,7 +26,9 @@ def send_habit_reminders():
 
     for habit in habits:
         if habit.last_reminded_at:
-            days_passed = (today - timezone.localtime(habit.last_reminded_at).date()).days
+            days_passed = (
+                today - timezone.localtime(habit.last_reminded_at).date()
+            ).days
             if days_passed < habit.periodicity:
                 continue
 

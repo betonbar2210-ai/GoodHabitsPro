@@ -75,7 +75,11 @@ class GoodHabit(models.Model):
             )
 
         # Правило 5: связанная привычка должна быть приятной
-        if self.related_habit_id and self.related_habit and not self.related_habit.is_pleasant:
+        if (
+            self.related_habit_id
+            and self.related_habit
+            and not self.related_habit.is_pleasant
+        ):
             errors["related_habit"] = "Связанная привычка должна быть приятной"
 
         if errors:

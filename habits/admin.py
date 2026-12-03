@@ -19,6 +19,7 @@ class GoodHabitAdmin(admin.ModelAdmin):
         "is_public",
     )
     list_filter = ("is_public", "is_pleasant")
+
     def save_model(self, request, obj, form, change):
         if not obj.owner_id:
             obj.owner = request.user
