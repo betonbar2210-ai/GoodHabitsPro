@@ -19,7 +19,6 @@ def send_habit_reminders():
             time_action__hour=now.hour,
             time_action__minute=now.minute,
         )
-        .exclude(owner__tg_chat_id="")
     )
 
     sent_count = 0

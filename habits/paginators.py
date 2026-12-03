@@ -1,9 +1,6 @@
-from rest_framework.pagination import PageNumberPagination
+from rest_framework.pagination import LimitOffsetPagination
 
 
-class MyPagination(PageNumberPagination):
-    page_size = 5  # Количество элементов на странице
-    page_size_query_param = (
-        "page_size"  # Параметр запроса для указания количества элементов на странице
-    )
-    max_page_size = 20  # Максимальное количество элементов на странице
+class MyPagination(LimitOffsetPagination):
+    default_limit = 5  # Количество элементов по умолчанию
+    max_limit = 20  # Максимальное количество элементов в выборке
