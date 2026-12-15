@@ -3,11 +3,7 @@ from rest_framework import generics, viewsets
 from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 
 from user.models import User
-from user.serializers import (
-    TelegramConnectSerializer,
-    UserRegisterSerializer,
-    UserSerializer,
-)
+from user.serializers import TelegramConnectSerializer, UserRegisterSerializer, UserSerializer
 
 
 @extend_schema_view(
@@ -15,9 +11,7 @@ from user.serializers import (
     retrieve=extend_schema(summary="Получить пользователя (admin)", tags=["Users"]),
     create=extend_schema(summary="Создать пользователя (admin)", tags=["Users"]),
     update=extend_schema(summary="Обновить пользователя (admin)", tags=["Users"]),
-    partial_update=extend_schema(
-        summary="Частично обновить пользователя (admin)", tags=["Users"]
-    ),
+    partial_update=extend_schema(summary="Частично обновить пользователя (admin)", tags=["Users"]),
     destroy=extend_schema(summary="Удалить пользователя (admin)", tags=["Users"]),
 )
 class UserViewSet(viewsets.ModelViewSet):

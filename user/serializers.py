@@ -13,9 +13,7 @@ class UniqueEmailMixin:
         if self.instance is not None:
             queryset = queryset.exclude(pk=self.instance.pk)
         if queryset.exists():
-            raise serializers.ValidationError(
-                "Пользователь с таким email уже существует."
-            )
+            raise serializers.ValidationError("Пользователь с таким email уже существует.")
         return value
 
 
@@ -38,9 +36,7 @@ class UserRegisterSerializer(UniqueEmailMixin, serializers.ModelSerializer):
         try:
             return User.objects.create_user(**validated_data)
         except IntegrityError as error:
-            raise serializers.ValidationError(
-                {"email": "Пользователь с таким email уже существует."}
-            ) from error
+            raise serializers.ValidationError({"email": "Пользователь с таким email уже существует."}) from error
 
 
 class TelegramConnectSerializer(serializers.ModelSerializer):

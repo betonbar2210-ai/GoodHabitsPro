@@ -11,23 +11,18 @@ def send_habit_reminders():
     now = timezone.localtime()
     today = now.date()
 
-    habits = (
-        GoodHabit.objects.select_related("owner", "related_habit")
-        .filter(
-            owner__is_active=True,
-            owner__tg_chat_id__isnull=False,
-            time_action__hour=now.hour,
-            time_action__minute=now.minute,
-        )
+    habits = GoodHabit.objects.select_related("owner", "related_habit").filter(
+        owner__is_active=True,
+        owner__tg_chat_id__isnull=False,
+        time_action__hour=now.hour,
+        time_action__minute=now.minute,
     )
 
     sent_count = 0
 
     for habit in habits:
         if habit.last_reminded_at:
-            days_passed = (
-                today - timezone.localtime(habit.last_reminded_at).date()
-            ).days
+            days_passed = (today - timezone.localtime(habit.last_reminded_at).date()).days
             if days_passed < habit.periodicity:
                 continue
 
@@ -42,8 +37,7 @@ def send_habit_reminders():
 
 def build_reminder_text(habit):
     text = (
-        f"Напоминание о привычке: я буду {habit.action} "
-        f"в {habit.time_action.strftime('%H:%M')} в {habit.place}."
+        f"Напоминание о привычке: я буду {habit.action} " f"в {habit.time_action.strftime('%H:%M')} в {habit.place}."
     )
 
     if habit.reward:

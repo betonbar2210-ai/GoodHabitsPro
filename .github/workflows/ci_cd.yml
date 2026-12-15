@@ -1,0 +1,257 @@
+name: Django CI/CD
+
+on:
+  push:
+    branches: [main, master, feature/2]
+  pull_request:
+    branches: [main, master, develop]
+  workflow_dispatch:
+
+# Отменяем устаревшие запуски только для PR, деплой никогда не прерываем
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  # ============================================
+  # JOB 1: Тесты
+  # ============================================
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: lmsbackend
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      SECRET_KEY: ci-secret-key-not-for-production
+      DEBUG: "False"
+      ALLOWED_HOSTS: 127.0.0.1,localhost
+      DATABASE_NAME: lmsbackend
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: postgres
+      DATABASE_HOST: 127.0.0.1
+      DATABASE_PORT: "5432"
+      CELERY_BROKER_URL: redis://127.0.0.1:6379/0
+      CELERY_RESULT_BACKEND: redis://127.0.0.1:6379/0
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Django system check
+        run: python manage.py check
+
+      - name: Check for missing migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Run migrations
+        run: python manage.py migrate --noinput
+
+      - name: Run tests
+        run: python manage.py test --verbosity=2
+
+  # ============================================
+  # JOB 2: Линтеры
+  # ============================================
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+          cache-dependency-path: requirements*.txt
+
+      - name: Install lint dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Check formatting with black
+        run: black --check --diff user habits telegram_bot config manage.py
+
+      - name: Check import order with isort
+        run: isort --check-only --diff user habits telegram_bot config manage.py
+
+      - name: Lint with flake8
+        run: flake8 .
+
+  # ============================================
+  # JOB 3: Сборка образа и публикация в Docker Hub
+  # ============================================
+  build:
+    name: Build and Push Docker Image
+    needs: [test, lint]
+    # main/master — production, feature/2 — тестовый деплой без PR
+    if: >-
+      github.event_name == 'push' &&
+      contains(fromJSON('["main","master","feature/2"]'), github.ref_name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_HUB_USERNAME }}
+          password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKER_HUB_USERNAME }}/goodhabitspro:${{ github.sha }}
+            ${{ secrets.DOCKER_HUB_USERNAME }}/goodhabitspro:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test image
+        run: |
+          docker run --rm \
+            -e SECRET_KEY=smoke-test \
+            -e DEBUG=False \
+            -e ALLOWED_HOSTS=127.0.0.1,localhost \
+            ${{ secrets.DOCKER_HUB_USERNAME }}/goodhabitspro:${{ github.sha }} \
+            python manage.py check
+
+  # ============================================
+  # JOB 4: Деплой на ВМ (без пересборки — только pull образа)
+  # ============================================
+  deploy:
+    name: Deploy to Server
+    needs: build
+    if: >-
+      github.event_name == 'push' &&
+      contains(fromJSON('["main","master","feature/2"]'), github.ref_name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Copy docker-compose.yml and nginx.conf to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          port: 22
+          source: "docker-compose.yml,nginx/nginx.conf"
+          target: "~/goodhabitspro/"
+          strip_components: 0
+          overwrite: true
+
+      - name: Deploy to server via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          port: 22
+          script_stop: true
+          script: |
+            cd ~/goodhabitspro
+
+            echo "=== Проверка .env ==="
+            if [ ! -f .env ]; then
+              echo "❌ Файл .env не найден в $(pwd). Создайте его на сервере."
+              exit 1
+            fi
+
+            echo "=== Логин в Docker Hub ==="
+            echo "${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}" | docker login -u "${{ secrets.DOCKER_HUB_USERNAME }}" --password-stdin
+
+            export DOCKER_IMAGE="${{ secrets.DOCKER_HUB_USERNAME }}/goodhabitspro:latest"
+
+            echo "=== Pull образа приложения ==="
+            docker pull "$DOCKER_IMAGE"
+
+            echo "=== Запуск контейнеров (без сборки на сервере) ==="
+            docker compose up -d --no-build --remove-orphans
+
+            echo "=== Ожидание healthcheck web (до 120 сек) ==="
+            WEB_ID=$(docker compose ps -q web)
+            STATUS="starting"
+            for i in $(seq 1 24); do
+              STATUS=$(docker inspect -f '{{.State.Health.Status}}' "$WEB_ID" 2>/dev/null || echo "starting")
+              echo "  [$i/24] web: $STATUS"
+              [ "$STATUS" = "healthy" ] && break
+              sleep 5
+            done
+
+            if [ "$STATUS" != "healthy" ]; then
+              echo "❌ web не стал healthy. Логи:"
+              docker compose logs --tail=150 web celery celery-beat nginx
+              exit 1
+            fi
+
+            echo "=== Проверка HTTP ==="
+            curl -fsS "http://127.0.0.1/healthz/" && echo
+
+            echo "=== Статус контейнеров ==="
+            docker compose ps
+
+            echo "=== Очистка старых образов ==="
+            docker image prune -f
+
+            echo "✅ Deployment completed successfully!"
