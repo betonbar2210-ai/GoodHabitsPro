@@ -212,11 +212,18 @@ jobs:
           script: |
             cd ~/goodhabitspro
 
-            echo "=== Проверка .env ==="
-            if [ ! -f .env ]; then
-              echo "❌ Файл .env не найден в $(pwd). Создайте его на сервере."
-              exit 1
-            fi
+            # === СОЗДАЁМ .env АВТОМАТИЧЕСКИ ===
+            cat > .env << EOF
+            DATABASE_NAME=${{ secrets.DATABASE_NAME }}
+            DATABASE_USER=${{ secrets.DATABASE_USER }}
+            DATABASE_PASSWORD=${{ secrets.DATABASE_PASSWORD }}
+            SECRET_KEY=${{ secrets.SECRET_KEY }}
+            DEBUG=False
+            DATABASE_HOST=db
+            DATABASE_PORT=5432
+            ALLOWED_HOSTS=51.250.93.28,127.0.0.1,localhost
+            REDIS_URL=redis://redis:6379/0
+            EOF
 
             echo "=== Логин в Docker Hub ==="
             echo "${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}" | docker login -u "${{ secrets.DOCKER_HUB_USERNAME }}" --password-stdin
