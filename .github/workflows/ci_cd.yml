@@ -156,11 +156,16 @@ jobs:
         with:
           context: .
           push: true
+          # Без cache-to: type=gha,mode=max — именно он приводил к
+          # "ResourceExhausted: attempt to send message larger than max" (gRPC > 16 МБ)
+          provenance: false
+          sbom: false
           tags: |
             ${{ secrets.DOCKER_HUB_USERNAME }}/goodhabitspro:${{ github.sha }}
             ${{ secrets.DOCKER_HUB_USERNAME }}/goodhabitspro:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+
+      - name: Pull built image for smoke test
+        run: docker pull ${{ secrets.DOCKER_HUB_USERNAME }}/goodhabitspro:${{ github.sha }}
 
       - name: Smoke test image
         run: |

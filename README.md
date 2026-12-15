@@ -324,6 +324,7 @@ docker compose up -d --no-build --remove-orphans
 | Миграции не применились | `docker compose exec web python manage.py migrate --noinput` |
 | `permission denied` при `collectstatic` | том `static_volume` создан от `root`; пересоздайте: `docker compose down && docker volume rm goodhabitspro_static_volume` |
 | Деплой падает на `docker compose` | на сервере старая версия: используйте `docker-compose` (v1) или обновите Docker |
+| В `build` ошибка `ResourceExhausted: attempt to send message larger than max ... против 16777216` | переполнение gRPC-сообщения (16 МБ) при экспорте/импорте кэша GitHub Actions; в workflow убраны `cache-from: type=gha` и `cache-to: type=gha,mode=max` |
 
 ## Дальнейшие шаги (рекомендуется)
 
