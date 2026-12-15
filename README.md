@@ -43,6 +43,23 @@
 - `db`, `redis` — доступны только внутри compose-сети.
 - `static_volume` / `media_volume` — общие тома для `web` и `nginx`.
 
+### Состав сервисов (`docker-compose.yml`)
+
+| Сервис | Образ | Назначение | Порты | Healthcheck |
+|--------|-------|------------|-------|-------------|
+| `nginx` | `nginx:stable-alpine` | reverse-proxy, отдача `/static/` и `/media/` | `80:80` (наружу) | `GET /healthz/` |
+| `web` | `goodhabitspro` (сборка `Dockerfile`) | миграции, `collectstatic`, Django под Gunicorn (3 воркера × 2 потока) | `8000` (внутри сети) | `GET /healthz/` |
+| `db` | `postgres:16` | PostgreSQL | `5432` (внутри сети) | `pg_isready` |
+| `redis` | `redis:7-alpine` | брокер/backend для Celery | `6379` (внутри сети) | `redis-cli ping` |
+| `celery` | `goodhabitspro` | воркер фоновых задач (напоминания в Telegram) | — | `celery inspect ping` |
+| `celery-beat` | `goodhabitspro` | планировщик (`CELERY_BEAT_SCHEDULE`, раз в минуту) | — | отключён |
+
+Все сервисы поднимаются **одной командой**:
+
+```bash
+docker compose up -d --build
+```
+
 ## Локальная разработка
 
 1. Установите зависимости:
@@ -132,22 +149,37 @@ poetry run flake8 .
 |-----|-------------------|------------|
 | `test` | push в `main`/`master`/`feature/2`, любой PR | `manage.py check`, проверка миграций, миграции + 18 тестов на PostgreSQL и Redis |
 | `lint` | те же события | `black --check`, `isort --check-only`, `flake8` |
-| `build` | push в `main`/`master`/`feature/2` | сборка образа, smoke-тест, push в Docker Hub (`:<sha>` и `:latest`) |
-| `deploy` | push в `main`/`master`/`feature/2` | копирование `docker-compose.yml` и `nginx.conf` на ВМ, `docker compose pull` + `up -d`, ожидание healthcheck, `curl /healthz/` |
+| `build` | push в `main`/`master`/`develop`/`feature/2` | сборка образа, smoke-тест, push в Docker Hub (`:<sha>` и `:latest`) |
+| `deploy` | push в `main`/`master`/`develop`/`feature/2` | копирование `docker-compose.yml` и `nginx.conf` на ВМ, генерация `.env`, `docker pull` + `docker compose up -d --no-build`, ожидание healthcheck, `curl /healthz/` |
 
 > `feature/2` намеренно включён в `build` и `deploy` — чтобы проверять деплой без PR.
 > Помните: он публикует и разворачивает тег `latest`, то есть **перезаписывает production**.
+> `develop` также деплоит после merge PR — так проверяется автодеплой домашней работы.
 > Для постоянной работы с ветками сделайте отдельный staging (см. «Дальнейшие шаги»).
+
+### Работа с PR (ветка ДЗ → `develop`)
+
+1. Разработка ведётся в ветке (например `feature/2`).
+2. Создаётся **Pull Request в `develop`** — на PR автоматически запускаются `test` и `lint`
+   (workflow слушает `pull_request` на `main`, `master`, `develop`).
+3. После merge в `develop` срабатывают `build` и `deploy` → образ уходит в Docker Hub
+   и автоматически раскатывается на ВМ.
+4. Push в `feature/2` тоже запускает `build` + `deploy` — для проверки деплоя без PR.
 
 ### Секреты GitHub (Settings → Secrets and variables → Actions)
 
-| Секрет | Описание |
-|--------|----------|
-| `DOCKER_HUB_USERNAME` | логин Docker Hub (только строчные буквы!) |
-| `DOCKER_HUB_ACCESS_TOKEN` | access token Docker Hub (Read & Write) |
-| `SERVER_HOST` | IP или домен ВМ |
-| `SERVER_USER` | SSH-пользователь (например `ubuntu`) |
-| `SERVER_PASSWORD` | пароль SSH (или перейдите на `SERVER_SSH_KEY`) |
+| Секрет | Обязателен | Описание |
+|--------|------------|----------|
+| `DOCKER_HUB_USERNAME` | да | логин Docker Hub (только строчные буквы!) |
+| `DOCKER_HUB_ACCESS_TOKEN` | да | access token Docker Hub (Read & Write) |
+| `SERVER_HOST` | да | IP или домен ВМ (также попадает в `ALLOWED_HOSTS`) |
+| `SERVER_USER` | да | SSH-пользователь (например `ubuntu`) |
+| `SERVER_PASSWORD` | да | пароль SSH (или перейдите на `SERVER_SSH_KEY`) |
+| `DATABASE_NAME` | да | имя БД для `.env` на сервере (например `goodhabits`) |
+| `DATABASE_USER` | да | пользователь PostgreSQL (например `postgres`) |
+| `DATABASE_PASSWORD` | да | пароль PostgreSQL |
+| `SECRET_KEY` | да | Django `SECRET_KEY` (генерируется один раз) |
+| `TELEGRAM_BOT_TOKEN` | нет | токен Telegram-бота; без него напоминания только логируются |
 
 ## Развёртывание на ВМ (Ubuntu 22.04/24.04)
 
@@ -178,6 +210,15 @@ sudo ufw enable
 > Порты `5432` (PostgreSQL) и `6379` (Redis) наружу **не открывайте** — они доступны только внутри compose-сети.
 
 ### 2. Каталог проекта и `.env`
+
+Каталог `~/goodhabitspro` и файл `.env` создаются **автоматически** на шаге `deploy`:
+workflow копирует `docker-compose.yml` и `nginx/nginx.conf`, генерирует `.env` из
+секретов GitHub (`DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD`, `SECRET_KEY`,
+`SERVER_HOST` → `ALLOWED_HOSTS`, `TELEGRAM_BOT_TOKEN`), выставляет `chmod 600` и
+запускает `docker compose up -d --no-build --remove-orphans`.
+
+Руками на сервере нужно только при желании запустить стек без GitHub Actions.
+Создайте каталог и `.env`:
 
 ```bash
 mkdir -p ~/goodhabitspro
@@ -226,8 +267,8 @@ GUNICORN_TIMEOUT=60
 
 ### 3. Первый деплой
 
-Дальше достаточно сделать push в `main`/`master` — GitHub Actions соберёт образ,
-запушит его в Docker Hub и развернёт на сервере.
+Дальше достаточно сделать push в `main`/`master`/`develop`/`feature/2` — GitHub Actions
+соберёт образ, запушит его в Docker Hub и развернёт на сервере.
 
 После первого успешного деплоя создайте суперпользователя:
 
@@ -248,7 +289,7 @@ docker compose logs --tail=50 web
 ### 4. Обновление
 
 ```bash
-git push origin main     # дальше всё сделает CI/CD
+git push origin main     # или develop / feature/2 — дальше всё сделает CI/CD
 ```
 
 Ручное обновление на сервере:

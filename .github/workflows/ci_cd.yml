@@ -2,7 +2,7 @@ name: Django CI/CD
 
 on:
   push:
-    branches: [main, master, feature/2]
+    branches: [main, master, develop, feature/2]
   pull_request:
     branches: [main, master, develop]
   workflow_dispatch:
@@ -131,10 +131,10 @@ jobs:
   build:
     name: Build and Push Docker Image
     needs: [test, lint]
-    # main/master — production, feature/2 — тестовый деплой без PR
+    # main/master/develop — авто-деплой после merge, feature/2 — тестовый деплой без PR
     if: >-
       github.event_name == 'push' &&
-      contains(fromJSON('["main","master","feature/2"]'), github.ref_name)
+      contains(fromJSON('["main","master","develop","feature/2"]'), github.ref_name)
     runs-on: ubuntu-latest
     timeout-minutes: 25
 
@@ -179,7 +179,7 @@ jobs:
     needs: build
     if: >-
       github.event_name == 'push' &&
-      contains(fromJSON('["main","master","feature/2"]'), github.ref_name)
+      contains(fromJSON('["main","master","develop","feature/2"]'), github.ref_name)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -210,20 +210,31 @@ jobs:
           port: 22
           script_stop: true
           script: |
+            mkdir -p ~/goodhabitspro
             cd ~/goodhabitspro
 
             # === СОЗДАЁМ .env АВТОМАТИЧЕСКИ ===
-            cat > .env << EOF
+            # 'EOF' в кавычках — чтобы shell не раскрывал $ в SECRET_KEY/паролях
+            cat > .env << 'EOF'
             DATABASE_NAME=${{ secrets.DATABASE_NAME }}
             DATABASE_USER=${{ secrets.DATABASE_USER }}
             DATABASE_PASSWORD=${{ secrets.DATABASE_PASSWORD }}
             SECRET_KEY=${{ secrets.SECRET_KEY }}
             DEBUG=False
+            ALLOWED_HOSTS=${{ secrets.SERVER_HOST }},127.0.0.1,localhost
+            CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+            CORS_ALLOW_CREDENTIALS=False
+            TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
             DATABASE_HOST=db
             DATABASE_PORT=5432
-            ALLOWED_HOSTS=51.250.93.28,127.0.0.1,localhost
-            REDIS_URL=redis://redis:6379/0
+            CELERY_BROKER_URL=redis://redis:6379/0
+            CELERY_RESULT_BACKEND=redis://redis:6379/0
+            DOCKER_IMAGE=${{ secrets.DOCKER_HUB_USERNAME }}/goodhabitspro:latest
+            GUNICORN_WORKERS=3
+            GUNICORN_THREADS=2
+            GUNICORN_TIMEOUT=60
             EOF
+            chmod 600 .env
 
             echo "=== Логин в Docker Hub ==="
             echo "${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}" | docker login -u "${{ secrets.DOCKER_HUB_USERNAME }}" --password-stdin
