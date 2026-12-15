@@ -8,7 +8,7 @@ from django.views.generic import RedirectView
 from config.views import healthz
 
 urlpatterns = [
-    path('', RedirectView.as_view(url='/docs/', permanent=False)),
+    path("", RedirectView.as_view(url="/docs/", permanent=False)),
     path("healthz/", healthz, name="healthz"),
     path("admin/", admin.site.urls),
     path("", include("user.urls")),
